@@ -1171,5 +1171,12 @@ setInterval(tickTimers, 200);
 setInterval(tickStopwatch, 31);
 document.addEventListener("visibilitychange", function(){ if(!document.hidden){ checkFinished(Date.now()); render(); } });
 </script>
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("./sw.js").catch(function () {});
+  });
+}
+</script>
 </body>
 </html>
