@@ -47,7 +47,7 @@
   .bottom-pad{padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
 
   /* header */
-  .topbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem .75rem;padding:.75rem 1rem 0}
+  .topbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem .75rem;padding:calc(.75rem + max(env(safe-area-inset-top,0px),var(--top-padding,0px))) 1rem 0}
   .clock-wrap{display:flex;align-items:baseline;gap:.75rem}
   .clock{font-size:1.5rem;font-weight:600}
   .clock .sec{font-size:1rem;color:var(--dim)}
@@ -183,7 +183,7 @@
   @media (prefers-reduced-motion:reduce){.time-up{animation:none}.edit-toggle span{transition:none}}
 
   /* expanded */
-  .exp-top{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.75rem 1rem 0}
+  .exp-top{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:calc(.75rem + max(env(safe-area-inset-top,0px),var(--top-padding,0px))) 1rem 0}
   .exp-top .right{display:flex;align-items:center;gap:.5rem}
   .exp-clock{font-size:1.125rem;font-weight:600;color:var(--dim)}
   .exp-clock .sec{font-size:.875rem}
@@ -296,14 +296,23 @@ var PRESETS = [
   {label:"120分",minutes:120,name:""}
 ];
 var SUBJECTS = ["数学","物理","化学","英語","国語","地理","情報","共テ過去問","直し","暗記","休憩","仮眠"];
-var STORE_KEY = "study-timers-standalone-v1";
+var STORE_KEY = "study-timers-standalone-v3";
 
+/* 指定された今日の枠を初期データにする（円盤表示が既定） */
 function seedState(){
+  var rows = [
+    [1,"THE HACK",7200000,1],
+    [2,"数学過去問",8400000,0],
+    [3,"数学過去問 見直し",3600000,2],
+    [4,"物理 磁気",3600000,3],
+    [5,"物理 波",9000000,4],
+    [6,"高分子",1800000,5]
+  ];
   return {
-    timers: [],
-    nextId: 1,
+    timers: rows.map(function(r){return {id:r[0],name:r[1],durationMs:r[2],remainingMs:r[2],endsAt:null,status:"idle",color:r[3]};}),
+    nextId: 7,
     sw: {status:"idle",elapsedMs:0,startedAt:null,breakStartedAt:null,breakProblem:null,laps:[],breaks:[],targetMs:0},
-    view: "stopwatch",
+    view: "dial",
     soundOn: true
   };
 }
@@ -311,19 +320,26 @@ function seedState(){
 function loadState(){
   try{
     var raw = localStorage.getItem(STORE_KEY);
-    if(raw){ var s = JSON.parse(raw); if(s && Array.isArray(s.timers) && s.sw) return s; }
+    if(raw){ var s = JSON.parse(raw); if(s && Array.isArray(s.timers) && s.timers.length>0 && s.sw) return s; }
   }catch(e){}
   try{
     var embedded = JSON.parse(document.getElementById("embedded-state").textContent);
-    if(embedded && Array.isArray(embedded.timers) && embedded.sw) return embedded;
+    if(embedded && Array.isArray(embedded.timers) && embedded.timers.length>0 && embedded.sw) return embedded;
   }catch(e){}
   return seedState();
 }
 var S = loadState();
-/* 開いたときは、前回どの画面で閉じていてもストップウォッチから始める */
-S.view = "stopwatch";
+/* 空の保存状態が残っていても、指定6枠を必ず出す */
+if(!Array.isArray(S.timers) || S.timers.length===0){
+  var seededTimers = seedState();
+  seededTimers.sw = (S && S.sw) ? S.sw : seededTimers.sw;
+  S = seededTimers;
+}
+/* 開いたときは、前回どの画面で閉じていても円盤から始める */
+S.view = "dial";
 if(typeof S.sw.targetMs!=="number" || !(S.sw.targetMs>0)) S.sw.targetMs = 0;
 function save(){ try{ localStorage.setItem(STORE_KEY, JSON.stringify(S)); }catch(e){} }
+save();
 
 var UI = {openId:null, expandedId:null, addOpen:false, confirmReset:false,
           confirmDeleteId:null, draft:null, errorId:null, error:""};
@@ -1170,13 +1186,6 @@ render();
 setInterval(tickTimers, 200);
 setInterval(tickStopwatch, 31);
 document.addEventListener("visibilitychange", function(){ if(!document.hidden){ checkFinished(Date.now()); render(); } });
-</script>
-<script>
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", function () {
-    navigator.serviceWorker.register("./sw.js").catch(function () {});
-  });
-}
 </script>
 </body>
 </html>
