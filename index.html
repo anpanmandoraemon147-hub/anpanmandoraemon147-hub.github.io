@@ -205,8 +205,19 @@
   @media (min-width:640px){.exp-title{font-size:1.875rem}.exp-sub{font-size:1rem}.back{font-size:1rem}}
 
   /* stopwatch */
-  .sw-head{padding:2rem 1rem 0;text-align:center}
-  @media (min-width:640px){.sw-head{padding-top:3.5rem}}
+  .sw-framebar{margin:0 auto;width:100%;max-width:36rem;padding:1rem 1.5rem 0}
+  .sw-frames{display:flex;flex-wrap:wrap;gap:.375rem;justify-content:center}
+  .sw-frame-chip{height:2.25rem;border-radius:999px;border:1px solid #2c2c2e;background:#1c1c1e;color:#98989f;padding:0 .875rem;font-size:.875rem;font-weight:600;white-space:nowrap}
+  .sw-frame-chip[aria-pressed="true"]{background:rgba(255,159,10,.16);color:#ff9f0a;border-color:rgba(255,159,10,.6)}
+  .sw-framebar-row{margin-top:.875rem;display:flex;align-items:baseline;justify-content:space-between;gap:1rem}
+  .sw-framebar .k{font-size:.8125rem;color:#98989f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sw-framebar .v{font-size:1.375rem;font-weight:600;color:#fff;white-space:nowrap}
+  .sw-framebar .v.over{color:#ff453a}
+  .sw-framebar .over-tag{font-size:.75rem;font-weight:700;color:#ff453a;border:1px solid #ff453a;border-radius:999px;padding:.0625rem .5rem;vertical-align:middle}
+  .sw-frame-track{margin-top:.5rem;height:.5rem;overflow:hidden;border-radius:999px;background:#2c2c2e}
+  .sw-frame-track>div{height:100%;border-radius:999px;background:#30d158}
+  .sw-head{padding:1.25rem 1rem 0;text-align:center}
+  @media (min-width:640px){.sw-head{padding-top:2rem}}
   .sw-status{height:1.25rem;font-size:.875rem;font-weight:600;color:#98989f}
   .sw-status.break{color:#ff9f0a}
   .sw-big{font-size:clamp(68px,16.5vw,185px);line-height:1;color:#fff;white-space:nowrap}
@@ -311,7 +322,7 @@ function seedState(){
   return {
     timers: rows.map(function(r){return {id:r[0],name:r[1],durationMs:r[2],remainingMs:r[2],endsAt:null,status:"idle",color:r[3]};}),
     nextId: 7,
-    sw: {status:"idle",elapsedMs:0,startedAt:null,breakStartedAt:null,breakProblem:null,laps:[],breaks:[],targetMs:0},
+    sw: {status:"idle",elapsedMs:0,startedAt:null,breakStartedAt:null,breakProblem:null,laps:[],breaks:[],targetMs:0,frameId:1},
     view: "dial",
     soundOn: true
   };
@@ -710,6 +721,47 @@ function swNumbers(now){
   var breakTotal = sw.breaks.reduce(function(a,b){return a+b.durationMs;},0) + curBreak;
   return {onBreak:onBreak,total:total,problem:problem,current:current,curBreak:curBreak,breakTotal:breakTotal};
 }
+/* 残りバーは、ストップウォッチで選んだ1枠の制限時間が分母。
+   残り＝その枠の制限時間 − ストップウォッチの解いた時間（休憩は含まない）。 */
+function selectedFrame(){
+  var t = S.sw.frameId!=null ? timerById(S.sw.frameId) : null;
+  return t || S.timers[0] || null;
+}
+function frameRemainInner(remMs){
+  if(remMs>=0) return digitsLabel(remMs);
+  return "−"+digitsLabel(-remMs)+' <span class="over-tag">超過</span>';
+}
+function swFrameHTML(now){
+  if(!S.timers.length) return "";
+  var frame = selectedFrame();
+  var limit = frame ? frame.durationMs : 0;
+  var rem = limit - swNumbers(now).total;
+  var pct = limit>0 ? Math.min(100, Math.max(0, rem/limit*100)) : 0;
+  var out = '<div class="sw-framebar"><div class="sw-frames" role="group" aria-label="制限時間にする枠を選ぶ">';
+  S.timers.forEach(function(t,i){
+    var title = parseName(t.name).title || ("タイマー"+(i+1));
+    out += '<button type="button" class="sw-frame-chip" data-action="sw-frame" data-id="'+t.id+'" aria-pressed="'+(frame && t.id===frame.id)+'">'
+         + esc(title)+' <span class="digits">'+digitsLabel(t.durationMs)+'</span></button>';
+  });
+  out += '</div>';
+  out += '<div class="sw-framebar-row">'
+    + '<span class="k">'+esc(frame ? (parseName(frame.name).title || "タイマー") : "")+' ・ 残り</span>'
+    + '<span class="digits v'+(rem<0?" over":"")+'" id="sw-frame-remain">'+frameRemainInner(rem)+'</span>'
+    + '<span class="k">/ <span class="digits" id="sw-frame-limit">'+digitsLabel(limit)+'</span></span></div>'
+    + '<div class="sw-frame-track" role="progressbar" aria-label="選んだ枠の残り時間" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+Math.round(pct)+'"><div id="sw-frame-bar" style="width:'+pct+'%"></div></div></div>';
+  return out;
+}
+function updateFrameBar(n){
+  var frame = selectedFrame();
+  if(!frame) return;
+  var limit = frame.durationMs;
+  var rem = limit - n.total;
+  var pct = limit>0 ? Math.min(100, Math.max(0, rem/limit*100)) : 0;
+  var el = document.getElementById("sw-frame-remain");
+  if(el){ el.innerHTML = frameRemainInner(rem); el.classList.toggle("over", rem<0); }
+  var bar = document.getElementById("sw-frame-bar");
+  if(bar){ bar.style.width = pct+"%"; bar.parentElement.setAttribute("aria-valuenow", String(Math.round(pct))); }
+}
 function circleBtn(label, aria, tone, disabled, action){
   var c = {gray:{bg:"#2c2c2e",fg:"#ffffff"},green:{bg:"rgba(48,209,88,0.18)",fg:"#30d158"},red:{bg:"rgba(255,69,58,0.18)",fg:"#ff453a"}}[tone];
   return '<button type="button" class="circle" data-action="'+action+'" aria-label="'+esc(aria)+'"'+(disabled?" disabled":"")
@@ -759,7 +811,8 @@ function swListHTML(now){
 
 function stopwatchHTML(now){
   var sw=S.sw, n=swNumbers(now);
-  var out = '<div class="sw-head">';
+  var out = swFrameHTML(now);
+  out += '<div class="sw-head">';
   out += '<p class="sw-status'+(n.onBreak?" break":"")+'">'
        + (n.onBreak ? "休憩中" : sw.status==="paused" ? "問題 "+n.problem+" ・ 一時停止中" : "問題 "+n.problem) + '</p>';
   out += '<p class="sw-digits sw-big'+(n.onBreak?" break":"")+'" id="sw-big" aria-label="'
@@ -1028,6 +1081,7 @@ document.addEventListener("click", function(e){
     UI.errorId=null; UI.error=""; closeEditor(); save(); render();
   }
   /* stopwatch */
+  else if(action==="sw-frame"){ if(t){ S.sw.frameId=t.id; save(); render(); } }
   else if(action==="sw-start"){
     if(sw.status==="idle"||sw.status==="paused"){ sw.status="running"; sw.startedAt=now; }
     UI.confirmReset=false; save(); render();
@@ -1062,8 +1116,8 @@ document.addEventListener("click", function(e){
   else if(action==="sw-reset-ask"){ UI.confirmReset=true; render(); }
   else if(action==="sw-reset-cancel"){ UI.confirmReset=false; render(); }
   else if(action==="sw-reset"){
-    /* 一問の理想は次のセットでも同じことが多いので残す */
-    S.sw={status:"idle",elapsedMs:0,startedAt:null,breakStartedAt:null,breakProblem:null,laps:[],breaks:[],targetMs:sw.targetMs||0};
+    /* 一問の理想と選んだ枠は次のセットでも同じことが多いので残す */
+    S.sw={status:"idle",elapsedMs:0,startedAt:null,breakStartedAt:null,breakProblem:null,laps:[],breaks:[],targetMs:sw.targetMs||0,frameId:(sw.frameId!=null?sw.frameId:null)};
     UI.confirmReset=false; save(); render();
   }
 });
@@ -1165,6 +1219,7 @@ function tickStopwatch(){
   var now = Date.now(), n = swNumbers(now);
   var big = document.getElementById("sw-big");
   if(big) big.textContent = elapsedLabel(n.onBreak?n.curBreak:n.current, true);
+  updateFrameBar(n);
   var total = document.getElementById("sw-total");
   if(total) total.textContent = elapsedLabel(n.total, true);
   updateLivePace(n);
