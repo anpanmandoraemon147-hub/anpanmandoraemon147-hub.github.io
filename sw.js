@@ -1,4 +1,4 @@
-const CACHE = "stopwatch-v2";
+const CACHE = "stopwatch-v3";
 const ASSETS = ["./", "./index.html"];
 
 self.addEventListener("install", (event) => {
